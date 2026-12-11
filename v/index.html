@@ -31,6 +31,12 @@
 .empty,.msg{color:var(--muted);font-size:14px}
 .msg{text-align:center;padding:80px 20px}
 .tile{cursor:zoom-in}
+.stag{position:absolute;top:6px;left:6px;font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:99px;background:rgba(0,0,0,.66);color:#fff}
+.stag.approved,.stag.ok{background:#2F6B66}.stag.fix{background:#A4553F}
+.wst{margin-left:8px;color:var(--muted);font-size:12px}
+.dz{display:flex;gap:8px;margin:0 0 12px}.dz button{flex:1;min-height:42px;border-radius:99px;border:1px solid #555;background:none;color:#fff;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.dz .dz-ok[aria-pressed=true]{background:#2F6B66;border-color:#2F6B66}.dz .dz-fix[aria-pressed=true]{background:#A4553F;border-color:#A4553F}
+.lb-cap>textarea{display:block;width:100%;margin:-4px 0 12px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#fff;font-family:inherit;font-size:15px;padding:10px;resize:vertical}
 .lh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.lh .label{margin:0}
 button.edit{border:1px solid var(--line);background:none;color:var(--ink);border-radius:99px;padding:6px 12px;font-family:inherit;font-weight:600;font-size:12.5px;cursor:pointer;margin-top:6px}
 .lh button.edit{margin:0}
@@ -53,7 +59,7 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
 .wrap{padding-bottom:150px}
 .lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:24px}
 .lb img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px}
-.lb button{position:absolute;border:0;background:rgba(255,255,255,.12);color:#fff;width:44px;height:44px;border-radius:50%;font-size:26px;line-height:1;cursor:pointer}
+.lb>button{position:absolute;border:0;background:rgba(255,255,255,.12);color:#fff;width:44px;height:44px;border-radius:50%;font-size:26px;line-height:1;cursor:pointer}
 .lb-x{top:16px;right:16px}.lb-p{left:16px;top:50%;transform:translateY(-50%)}.lb-n{right:16px;top:50%;transform:translateY(-50%)}
 .foot{margin-top:30px;text-align:center;font-size:12px;color:var(--muted)}.foot a{color:inherit}
 </style></head>
@@ -83,9 +89,10 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
       var f = String(pl && pl.url || ''); if (/^photos\/[A-Za-z0-9-]+\/client-[A-Za-z0-9_-]+\.json$/.test(f)) url = HOST + f.slice(7) + '?token=' + encodeURIComponent(tok); } catch(_) {} }
   if (url.indexOf(HOST) !== 0 || !/\/client-[A-Za-z0-9_-]+\.json\?token=/.test(url)){ say(T('Bu link geçersiz.', 'This link is not valid.')); foot(); return; }
 
-  var D = null, order = [], caps = {}, origOrder = '', origCaps = {}, editing = false, gridBox = null, weekBox = null, bar = null;
+  var D = null, order = [], caps = {}, dec = {}, origOrder = '', origCaps = {}, editing = false, gridBox = null, weekBox = null, bar = null;
   var byId = function(id){ for (var i = 0; i < (D.grid || []).length; i++) if (D.grid[i].id === id) return D.grid[i]; for (var j = 0; j < (D.week || []).length; j++) if (D.week[j].id === id) return D.week[j]; return null; };
-  var changed = function(){ var n = 0; if (order.join(',') !== origOrder) n++; for (var k in caps) if (caps[k] !== origCaps[k]) n++; return n; };
+  var changed = function(){ var n = 0; if (order.join(',') !== origOrder) n++; for (var k in caps) if (caps[k] !== origCaps[k]) n++; for (var j in dec) if (dec[j]) n++; return n; };
+  var stTag = function(x){ var v = dec[x.id] ? (dec[x.id].d === 'ok' ? 'approved' : 'fix') : x.st; return v === 'approved' ? T('✓ Onaylandı', '✓ Approved') : v === 'fix' ? T('✎ Düzeltme', '✎ Changes') : v === 'review' ? T('Onay bekliyor', 'Needs approval') : ''; };
 
   /* large view: arrows, swipe or keys move through the frames; with an edit key the caption can be changed here */
   function big(ids, i){ ids = ids.filter(function(id){ var x = byId(id); return x && ok(x.src); }); if (!ids.length) return; i = Math.max(0, Math.min(i, ids.length - 1));
@@ -97,8 +104,16 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
       if (secret && has){ var lab = el('label', '', T('Açıklama', 'Caption')), ta = el('textarea'); ta.value = caps[id]; ta.rows = 4; ta.maxLength = 2200; ta.placeholder = T('Açıklamayı yaz…', 'Write the caption…');
         ta.oninput = function(){ caps[id] = ta.value; paintBar(); paintWeek(); }; lab.appendChild(ta); cap.appendChild(lab); }
       else if (has && caps[id]) cap.appendChild(el('p', '', caps[id]));
+      if (secret){ var dz = el('div', 'dz'), ok = el('button', 'dz-ok', T('✓ Onayla', '✓ Approve')), fx = el('button', 'dz-fix', T('Düzeltme iste', 'Ask for changes')), cur = dec[id];
+        ok.setAttribute('aria-pressed', !!(cur && cur.d === 'ok')); fx.setAttribute('aria-pressed', !!(cur && cur.d === 'fix'));
+        ok.onclick = function(){ dec[id] = cur && cur.d === 'ok' ? null : { d: 'ok' }; afterDec(); show(); };
+        fx.onclick = function(){ dec[id] = cur && cur.d === 'fix' ? null : { d: 'fix', note: (cur && cur.note) || '' }; afterDec(); show(); };
+        dz.appendChild(ok); dz.appendChild(fx); cap.insertBefore(dz, cap.firstChild);
+        if (cur && cur.d === 'fix'){ var nt = el('textarea'); nt.rows = 2; nt.maxLength = 600; nt.placeholder = T('Neyin değişmesini istiyorsun?', 'What should change?'); nt.value = cur.note || '';
+          nt.oninput = function(){ dec[id].note = nt.value; }; dz.after(nt); } }
       pv.hidden = nx.hidden = ids.length < 2; };
     var go = function(d){ i = (i + d + ids.length) % ids.length; show(); };
+    var afterDec = function(){ paintGrid(); paintWeek(); paintBar(); };
     fig.appendChild(im); fig.appendChild(cap); bx.appendChild(fig); bx.appendChild(pv); bx.appendChild(nx); bx.appendChild(x); document.body.appendChild(bx); document.body.style.overflow = 'hidden'; show();
     var shut = function(){ bx.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', key); };
     var key = function(e){ if (e.target && e.target.tagName === 'TEXTAREA') return; if (e.key === 'Escape') shut(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
@@ -110,6 +125,7 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
   function paintGrid(){ var loc = lang === 'tr' ? 'tr-TR' : 'en-GB'; gridBox.innerHTML = ''; gridBox.classList.toggle('editing', editing);
     order.forEach(function(id, k){ var x = byId(id); if (!x) return; var t = el('div', 'tile'); t.appendChild(img(x.src)); t.tabIndex = 0; t.setAttribute('role', 'button');
       if (x.n > 1) t.appendChild(el('span', 'multi', '❐ ' + x.n));
+      var sg = stTag(x); if (sg) t.appendChild(el('span', 'stag ' + (dec[x.id] ? dec[x.id].d : x.st), sg));
       if (x.date && !x.posted) t.appendChild(el('span', 'tag', new Date(x.date + 'T12:00:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }) + (x.time ? ' · ' + x.time : '')));
       if (editing){ var mv = el('div', 'mv'), l = el('button', '', '‹'), r = el('button', '', '›'); l.setAttribute('aria-label', T('Sola al', 'Move left')); r.setAttribute('aria-label', T('Sağa al', 'Move right'));
         l.disabled = k === 0; r.disabled = k === order.length - 1; l.onclick = function(e){ e.stopPropagation(); move(k, -1); }; r.onclick = function(e){ e.stopPropagation(); move(k, 1); };
@@ -124,8 +140,10 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
       byDay[k].forEach(function(p){ var row = el('div', 'post'), th = el('button', 'th'); th.appendChild(img(p.src)); th.setAttribute('aria-label', T('Büyük gör', 'View large'));
         th.onclick = function(){ big(ids, ids.indexOf(p.id)); };
         var tx = el('div'), hd = el('div'); hd.appendChild(el('b', '', (p.time || '') + ' · ' + (kinds[p.kind] || 'Post'))); if (p.done) hd.appendChild(el('small', '', T('✓ paylaşıldı', '✓ posted')));
+        var sw = stTag(p); if (sw) hd.appendChild(el('small', 'wst', sw));
         tx.appendChild(hd); var c = p.id && Object.prototype.hasOwnProperty.call(caps, p.id) ? caps[p.id] : p.caption;
         if (c) tx.appendChild(el('p', '', c));
+        if (secret && p.id){ var qa = el('button', 'edit', dec[p.id] && dec[p.id].d === 'ok' ? T('✓ Onaylandı', '✓ Approved') : T('✓ Onayla', '✓ Approve')); qa.onclick = (function(pid){ return function(){ dec[pid] = dec[pid] && dec[pid].d === 'ok' ? null : { d: 'ok' }; paintGrid(); paintWeek(); paintBar(); }; })(p.id); tx.appendChild(qa); }
         if (secret && p.id && p.kind !== 'story'){ var e = el('button', 'edit', c ? T('Açıklamayı düzenle', 'Edit caption') : T('Açıklama yaz', 'Write caption')); e.onclick = function(){ big(ids, ids.indexOf(p.id)); }; tx.appendChild(e); }
         row.appendChild(th); row.appendChild(tx); sec.appendChild(row); });
       weekBox.appendChild(sec); }); }
@@ -135,10 +153,12 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
     var data = { v: 1, order: order.slice(0, 12), captions: {}, note: String(note.value || '').slice(0, 600), at: new Date().toISOString() };
     for (var k in caps) if (caps[k] !== origCaps[k]) data.captions[k] = String(caps[k]).slice(0, 2200);
     if (order.join(',') === origOrder) delete data.order;
+    var dd = {}, nd = 0; for (var q in dec) if (dec[q]){ dd[q] = { d: dec[q].d, note: String(dec[q].note || '').slice(0, 600) }; nd++; } if (nd) data.decisions = dd;
+    if (!Object.keys(data.captions).length) delete data.captions;
     fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + KEY }, body: JSON.stringify({ p_secret: secret, p_data: data }), referrerPolicy: 'no-referrer' })
       .then(function(r){ return r.ok ? r.json() : false; }).catch(function(){ return false; }).then(function(res){
-        if (res === true){ origOrder = order.join(','); for (var k in caps) origCaps[k] = caps[k]; note.value = ''; msg.textContent = ''; editing = false; paintGrid(); paintBar(); toggle.textContent = T('Sırayı değiştir', 'Change order');
-          done(T('Öneri gönderildi. Onaylandığında plan güncellenir.', 'Suggestion sent. The plan updates once it is approved.')); }
+        if (res === true){ origOrder = order.join(','); for (var k in caps) origCaps[k] = caps[k]; for (var q2 in dec) if (dec[q2]){ var it = byId(q2); if (it) it.st = dec[q2].d === 'ok' ? 'approved' : 'fix'; } dec = {}; note.value = ''; msg.textContent = ''; editing = false; paintGrid(); paintBar(); toggle.textContent = T('Sırayı değiştir', 'Change order');
+          done(nd ? T('Gönderildi. Onayların hemen plana işlenir.', 'Sent. Your approvals go straight into the plan.') : T('Öneri gönderildi. Onaylandığında plan güncellenir.', 'Suggestion sent. The plan updates once it is approved.')); }
         else { msg.textContent = T('Şu an gönderilemedi. Değişikliklerin duruyor, birazdan tekrar dene.', 'Could not send right now. Your changes are kept, try again in a moment.'); }
         btn.disabled = false; }); }
   function done(t){ var n = el('div', 'sent', t); document.body.appendChild(n); setTimeout(function(){ n.remove(); }, 4200); }
@@ -161,10 +181,10 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
     if (secret && D.grid.length > 1){ toggle = el('button', 'edit', T('Sırayı değiştir', 'Change order')); toggle.onclick = function(){ editing = !editing; toggle.textContent = editing ? T('Bitti', 'Done') : T('Sırayı değiştir', 'Change order'); paintGrid(); }; lh.appendChild(toggle); }
     left.appendChild(lh);
     gridBox = el('div', 'grid'); if (!D.grid.length) left.appendChild(el('p', 'empty', T('Henüz fotoğraf yok.', 'No photos yet.'))); else { left.appendChild(gridBox); paintGrid(); }
-    if (secret) left.appendChild(el('p', 'hint', T('Bir kareye dokun: büyük gör, açıklamayı düzenle. Değişikliklerin öneri olarak gider.', 'Tap a frame to see it large and edit its caption. Your changes go as a suggestion.')));
+    if (secret) left.appendChild(el('p', 'hint', T('Bir kareye dokun: büyük gör, onayla ya da düzeltme iste, açıklamayı düzenle.', 'Tap a frame to see it large, approve it or ask for changes, and edit its caption.')));
     right.appendChild(el('p', 'label', T('Önümüzdeki iki hafta', 'Next two weeks'))); weekBox = el('div'); right.appendChild(weekBox); paintWeek();
     lay.appendChild(left); lay.appendChild(right); m.appendChild(lay); foot();
-    if (secret){ bar = el('div', 'bar'); bar.hidden = true; var top = el('div', 'bar-top'), bt = el('button', 'send', T('Öneriyi gönder', 'Send suggestion')), note = el('textarea'), msg = el('small');
+    if (secret){ bar = el('div', 'bar'); bar.hidden = true; var top = el('div', 'bar-top'), bt = el('button', 'send', T('Gönder', 'Send')), note = el('textarea'), msg = el('small');
       note.rows = 1; note.maxLength = 600; note.placeholder = T('Not ekle (isteğe bağlı)', 'Add a note (optional)');
       top.appendChild(el('b')); top.appendChild(bt); bar.appendChild(top); bar.appendChild(note); bar.appendChild(msg); document.body.appendChild(bar);
       bt.onclick = function(){ send(bt, note, msg); }; }

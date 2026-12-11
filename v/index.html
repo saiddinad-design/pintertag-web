@@ -30,7 +30,12 @@
 .post p{margin:4px 0 0;font-size:13.5px;white-space:pre-line;word-wrap:break-word}
 .empty,.msg{color:var(--muted);font-size:14px}
 .msg{text-align:center;padding:80px 20px}
-.tile{cursor:zoom-in}
+.tile{cursor:zoom-in;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;transition:opacity .15s}
+.tile img{-webkit-user-drag:none;pointer-events:none}
+.tile.dragging{opacity:.25}
+.tile.over{outline:3px solid var(--ink);outline-offset:-3px}
+.tile.ghost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;opacity:.92;transform-origin:var(--ox,50%) var(--oy,50%);box-shadow:0 18px 40px rgba(0,0,0,.35);border-radius:4px;overflow:hidden}
+body.dnd{cursor:grabbing;-webkit-user-select:none;user-select:none}
 .stag{position:absolute;top:6px;left:6px;font-size:10.5px;font-weight:700;padding:3px 7px;border-radius:99px;background:rgba(0,0,0,.66);color:#fff}
 .stag.approved,.stag.ok{background:#2F6B66}.stag.fix{background:#A4553F}
 .wst{margin-left:8px;color:var(--muted);font-size:12px}
@@ -121,6 +126,34 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
     x.onclick = shut; bx.onclick = function(e){ if (e.target === bx) shut(); };
     var sx = null; im.ontouchstart = function(e){ sx = e.touches[0].clientX; }; im.ontouchend = function(e){ if (sx == null) return; var dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1); }; }
 
+  /* press and hold (touch) or drag (mouse) a frame onto another: the two swap places */
+  var dragJust = false;
+  function dragSetup(){ if (!secret || !gridBox || gridBox.dataset.dnd) return; gridBox.dataset.dnd = '1';
+    var from = -1, ghost = null, over = null, timer = 0, sx = 0, sy = 0, active = false;
+    var tileAt = function(x, y){ var el = document.elementFromPoint(x, y); el = el && el.closest ? el.closest('.tile') : null; return el && gridBox.contains(el) ? el : null; };
+    var begin = function(tile, x, y){ active = true; from = +tile.dataset.k; tile.classList.add('dragging'); document.body.classList.add('dnd');
+      var r = tile.getBoundingClientRect(); ghost = tile.cloneNode(true); ghost.className = 'tile ghost'; ghost.style.width = r.width + 'px'; ghost.style.height = r.height + 'px';
+      ghost.dx = x - r.left; ghost.dy = y - r.top; document.body.appendChild(ghost); place(x, y); if (navigator.vibrate) try { navigator.vibrate(12); } catch(_) {} };
+    var place = function(x, y){ if (!ghost) return; ghost.style.transform = 'translate(' + (x - ghost.dx) + 'px,' + (y - ghost.dy) + 'px) scale(.82)';
+      var t = tileAt(x, y); if (over && over !== t) over.classList.remove('over'); over = t && +t.dataset.k !== from ? t : null; if (over) over.classList.add('over'); };
+    var end = function(){ clearTimeout(timer); if (!active) return; active = false; document.body.classList.remove('dnd');
+      if (ghost) ghost.remove(); ghost = null; var to = over ? +over.dataset.k : -1; if (over) over.classList.remove('over'); over = null;
+      gridBox.querySelectorAll('.dragging').forEach(function(x){ x.classList.remove('dragging'); });
+      dragJust = true; setTimeout(function(){ dragJust = false; }, 350);
+      if (to >= 0 && to !== from){ var t = order[from]; order[from] = order[to]; order[to] = t; paintGrid(); paintBar(); } };
+    /* touch: hold 300 ms, then drag; moving first means the person is scrolling */
+    gridBox.addEventListener('touchstart', function(e){ var tile = e.target.closest('.tile'); if (!tile || e.target.closest('.mv') || e.touches.length > 1) return;
+      var p = e.touches[0]; sx = p.clientX; sy = p.clientY; timer = setTimeout(function(){ begin(tile, sx, sy); }, 300); }, { passive: true });
+    gridBox.addEventListener('touchmove', function(e){ var p = e.touches[0]; if (active){ e.preventDefault(); place(p.clientX, p.clientY); return; }
+      if (Math.abs(p.clientX - sx) > 8 || Math.abs(p.clientY - sy) > 8) clearTimeout(timer); }, { passive: false });
+    gridBox.addEventListener('touchend', function(e){ if (active) e.preventDefault(); end(); });
+    gridBox.addEventListener('touchcancel', end);
+    gridBox.addEventListener('contextmenu', function(e){ if (e.target.closest('.tile')) e.preventDefault(); });
+    /* mouse: press and move a few pixels */
+    gridBox.addEventListener('mousedown', function(e){ var tile = e.target.closest('.tile'); if (!tile || e.button !== 0 || e.target.closest('.mv')) return; e.preventDefault(); sx = e.clientX; sy = e.clientY;
+      var mm = function(ev){ if (!active && (Math.abs(ev.clientX - sx) > 6 || Math.abs(ev.clientY - sy) > 6)) begin(tile, sx, sy); if (active) place(ev.clientX, ev.clientY); };
+      var mu = function(){ document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); end(); };
+      document.addEventListener('mousemove', mm); document.addEventListener('mouseup', mu); }); }
   function move(k, d){ var j = k + d; if (j < 0 || j >= order.length) return; var t = order[k]; order[k] = order[j]; order[j] = t; paintGrid(); paintBar(); }
   function paintGrid(){ var loc = lang === 'tr' ? 'tr-TR' : 'en-GB'; gridBox.innerHTML = ''; gridBox.classList.toggle('editing', editing);
     order.forEach(function(id, k){ var x = byId(id); if (!x) return; var t = el('div', 'tile'); t.appendChild(img(x.src)); t.tabIndex = 0; t.setAttribute('role', 'button');
@@ -130,7 +163,7 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
       if (editing){ var mv = el('div', 'mv'), l = el('button', '', '‹'), r = el('button', '', '›'); l.setAttribute('aria-label', T('Sola al', 'Move left')); r.setAttribute('aria-label', T('Sağa al', 'Move right'));
         l.disabled = k === 0; r.disabled = k === order.length - 1; l.onclick = function(e){ e.stopPropagation(); move(k, -1); }; r.onclick = function(e){ e.stopPropagation(); move(k, 1); };
         mv.appendChild(l); mv.appendChild(r); t.appendChild(mv); }
-      t.onclick = function(){ big(order, k); }; t.onkeydown = function(e){ if (e.key === 'Enter') big(order, k); };
+      t.dataset.k = k; t.onclick = function(){ if (dragJust){ dragJust = false; return; } big(order, k); }; t.onkeydown = function(e){ if (e.key === 'Enter') big(order, k); };
       gridBox.appendChild(t); }); }
   function paintWeek(){ var loc = lang === 'tr' ? 'tr-TR' : 'en-GB'; weekBox.innerHTML = ''; var byDay = {}; (D.week || []).forEach(function(p){ (byDay[p.date] = byDay[p.date] || []).push(p); });
     var days = Object.keys(byDay).sort(), kinds = { post: 'Post', carousel: 'Carousel', story: 'Story' };
@@ -180,8 +213,8 @@ button.edit{border:1px solid var(--line);background:none;color:var(--ink);border
     var lh = el('div', 'lh'); lh.appendChild(el('p', 'label', T('Planlanan grid', 'Planned grid')));
     if (secret && D.grid.length > 1){ toggle = el('button', 'edit', T('Sırayı değiştir', 'Change order')); toggle.onclick = function(){ editing = !editing; toggle.textContent = editing ? T('Bitti', 'Done') : T('Sırayı değiştir', 'Change order'); paintGrid(); }; lh.appendChild(toggle); }
     left.appendChild(lh);
-    gridBox = el('div', 'grid'); if (!D.grid.length) left.appendChild(el('p', 'empty', T('Henüz fotoğraf yok.', 'No photos yet.'))); else { left.appendChild(gridBox); paintGrid(); }
-    if (secret) left.appendChild(el('p', 'hint', T('Bir kareye dokun: büyük gör, onayla ya da düzeltme iste, açıklamayı düzenle.', 'Tap a frame to see it large, approve it or ask for changes, and edit its caption.')));
+    gridBox = el('div', 'grid'); if (!D.grid.length) left.appendChild(el('p', 'empty', T('Henüz fotoğraf yok.', 'No photos yet.'))); else { left.appendChild(gridBox); paintGrid(); dragSetup(); }
+    if (secret) left.appendChild(el('p', 'hint', T('Basılı tut ve sürükle: kareler yer değiştirir. Dokun: büyük gör, onayla ya da düzeltme iste.', 'Hold and drag: frames swap places. Tap: see it large, approve or ask for changes.')));
     right.appendChild(el('p', 'label', T('Önümüzdeki iki hafta', 'Next two weeks'))); weekBox = el('div'); right.appendChild(weekBox); paintWeek();
     lay.appendChild(left); lay.appendChild(right); m.appendChild(lay); foot();
     if (secret){ bar = el('div', 'bar'); bar.hidden = true; var top = el('div', 'bar-top'), bt = el('button', 'send', T('Gönder', 'Send')), note = el('textarea'), msg = el('small');

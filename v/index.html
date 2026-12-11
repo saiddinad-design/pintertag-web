@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Planned feed — Pintertag</title><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<style>
+:root{--bg:#fff;--ink:#0b0b0b;--muted:#6f6f6f;--line:#e8e8e8;--soft:#f4f4f4}
+@media(prefers-color-scheme:dark){:root{--bg:#121212;--ink:#f5f5f5;--muted:#9a9a9a;--line:#2a2a2a;--soft:#1c1c1c}}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:22px 18px 40px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.brand{font-weight:800;letter-spacing:-.5px;color:var(--ink);text-decoration:none}
+.top small{color:var(--muted);font-size:12px}
+.layout{display:grid;gap:28px}
+@media(min-width:860px){.layout{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}}
+.who{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.av{width:58px;height:58px;border-radius:50%;overflow:hidden;background:var(--soft);display:grid;place-items:center;font-weight:700;font-size:22px;flex-shrink:0}
+.av img{width:100%;height:100%;object-fit:cover}
+.who h1{font-size:19px;margin:0;letter-spacing:-.3px}.who p{margin:2px 0 0;color:var(--muted);font-size:13px;white-space:pre-line}
+.label{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.tile{position:relative;aspect-ratio:3/4;background:var(--soft);overflow:hidden}
+.tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tag{position:absolute;left:6px;bottom:6px;font-size:10.5px;font-weight:650;padding:3px 7px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff}
+.multi{position:absolute;right:6px;top:6px;font-size:11px;color:#fff;text-shadow:0 1px 3px #0008}
+.day{border-top:1px solid var(--line);padding:14px 0}
+.day h3{font-size:13px;margin:0 0 10px;text-transform:capitalize}
+.post{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;margin-bottom:12px}
+.post .th{aspect-ratio:3/4;background:var(--soft);border-radius:8px;overflow:hidden}.post .th img{width:100%;height:100%;object-fit:cover;display:block}
+.post b{font-size:13px}.post small{color:var(--muted);font-size:12px;margin-left:6px}
+.post p{margin:4px 0 0;font-size:13.5px;white-space:pre-line;word-wrap:break-word}
+.empty,.msg{color:var(--muted);font-size:14px}
+.msg{text-align:center;padding:80px 20px}
+.foot{margin-top:30px;text-align:center;font-size:12px;color:var(--muted)}.foot a{color:inherit}
+</style></head>
+<body><div class="wrap"><div class="top"><a class="brand" href="https://pintertag.com/">pintertag</a><small id="upd"></small></div><main id="m"><p class="msg" id="msg">…</p></main>
+<p class="foot" id="foot"></p></div>
+<script>
+(function(){
+  /* a read-only view of one account's planned feed, opened from a client link. Only files from the owner's
+     Pintertag cloud folder are accepted; nothing here can change the plan. */
+  var HOST = 'https://mtmjadjiofgopmutdvnw.supabase.co/storage/v1/object/sign/photos/';
+  var m = document.getElementById('m'), lang = (navigator.language || 'en').slice(0, 2) === 'tr' ? 'tr' : 'en';
+  var T = function(tr, en){ return lang === 'tr' ? tr : en; };
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function img(src){ var i = new Image(); i.alt = ''; i.loading = 'lazy'; i.decoding = 'async'; i.referrerPolicy = 'no-referrer';
+    if (typeof src === 'string' && (src.indexOf(HOST) === 0 || src.indexOf('https://pintertag.com/app/assets/') === 0)) i.src = src; else return document.createTextNode('');
+    i.onerror = function(){ i.remove(); }; return i; }
+  function say(t){ m.innerHTML = ''; m.appendChild(el('p', 'msg', t)); }
+  function foot(){ var f = document.getElementById('foot'); f.textContent = T('Bu plan ', 'Planned with '); var a = el('a', '', 'pintertag'); a.href = 'https://pintertag.com/'; f.appendChild(a); f.appendChild(document.createTextNode(T(' ile hazırlandı.', '.'))); }
+  var h = new URLSearchParams(location.hash.slice(1)), url = h.get('d') || '';
+  if (url.indexOf(HOST) !== 0 || !/\/client-[A-Za-z0-9_-]+\.json\?token=/.test(url)){ say(T('Bu link geçersiz.', 'This link is not valid.')); foot(); return; }
+  fetch(url, { cache: 'no-store', referrerPolicy: 'no-referrer' }).then(function(r){ if (!r.ok) throw r.status; return r.json(); }).then(function(d){
+    if (d && (d.lang === 'tr' || d.lang === 'en')) lang = d.lang; document.documentElement.lang = lang;
+    var loc = lang === 'tr' ? 'tr-TR' : 'en-GB';
+    document.title = (d.name || 'Pintertag') + ' — ' + T('planlanan akış', 'planned feed');
+    if (d.at) document.getElementById('upd').textContent = T('Güncellendi ', 'Updated ') + new Date(d.at).toLocaleString(loc, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    m.innerHTML = ''; var lay = el('div', 'layout'), left = el('section'), right = el('section');
+    var who = el('div', 'who'), av = el('div', 'av'); if (d.avatar && /^data:image\/(jpeg|png|webp);base64,/.test(d.avatar)){ var ai = new Image(); ai.alt = ''; ai.src = d.avatar; av.appendChild(ai); } else av.textContent = String(d.name || '?').charAt(0).toUpperCase();
+    var wt = el('div'); wt.appendChild(el('h1', '', d.user ? '@' + d.user : d.name || '')); if (d.bio) wt.appendChild(el('p', '', d.bio)); who.appendChild(av); who.appendChild(wt); left.appendChild(who);
+    left.appendChild(el('p', 'label', T('Planlanan grid', 'Planned grid')));
+    var g = el('div', 'grid');
+    (d.grid || []).forEach(function(x){ var t = el('div', 'tile'); t.appendChild(img(x.src));
+      if (x.n > 1) t.appendChild(el('span', 'multi', '❐ ' + x.n));
+      if (x.date && !x.posted) t.appendChild(el('span', 'tag', new Date(x.date + 'T12:00:00').toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' }) + (x.time ? ' · ' + x.time : '')));
+      g.appendChild(t); });
+    if (!(d.grid || []).length) left.appendChild(el('p', 'empty', T('Henüz fotoğraf yok.', 'No photos yet.'))); else left.appendChild(g);
+    right.appendChild(el('p', 'label', T('Önümüzdeki iki hafta', 'Next two weeks')));
+    var byDay = {}; (d.week || []).forEach(function(p){ (byDay[p.date] = byDay[p.date] || []).push(p); });
+    var days = Object.keys(byDay).sort();
+    if (!days.length) right.appendChild(el('p', 'empty', T('Bu iki haftada planlı post yok.', 'No posts planned for the next two weeks.')));
+    var kinds = { post: 'Post', carousel: 'Carousel', story: 'Story' };
+    days.forEach(function(k){ var sec = el('div', 'day'); sec.appendChild(el('h3', '', new Date(k + 'T12:00:00').toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' })));
+      byDay[k].forEach(function(p){ var row = el('div', 'post'), th = el('div', 'th'); th.appendChild(img(p.src)); var tx = el('div'), hd = el('div');
+        hd.appendChild(el('b', '', (p.time || '') + ' · ' + (kinds[p.kind] || 'Post'))); if (p.done) hd.appendChild(el('small', '', T('✓ paylaşıldı', '✓ posted')));
+        tx.appendChild(hd); if (p.caption) tx.appendChild(el('p', '', p.caption)); row.appendChild(th); row.appendChild(tx); sec.appendChild(row); });
+      right.appendChild(sec); });
+    lay.appendChild(left); lay.appendChild(right); m.appendChild(lay); foot();
+  }).catch(function(){ say(T('Bu link kapatılmış ya da süresi dolmuş. Yeni link için hesabı yönetenle iletişime geç.', 'This link was closed or has expired. Ask the account manager for a new one.')); foot(); });
+})();
+</script></body></html>
